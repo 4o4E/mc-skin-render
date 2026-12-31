@@ -78,8 +78,17 @@ fun createMinecraftPlayerMeshes(
     }
 
     cape?.let {
-        // 披风使用独立贴图，不能合并进皮肤贴图 mesh。
-        separateTexturedMeshes.add(createMinecraftCapeMesh(it, playerModel.cape, pose[BodyPart.CAPE]))
+        // 披风使用独立贴图，不能合并进皮肤贴图 mesh；作为身体子部件跟随 body 变换。
+        val bodyCube = playerModel.parts.getValue(BodyPart.BODY)
+        separateTexturedMeshes.add(
+            createMinecraftCapeMesh(
+                cape = it,
+                capeCube = playerModel.cape,
+                bodyCube = bodyCube,
+                capeTransformations = pose[BodyPart.CAPE],
+                bodyTransformations = pose[BodyPart.BODY]
+            )
+        )
     }
 
     return listOf(combineSkinMeshes(texturedComponentMeshes, skin)) + separateTexturedMeshes + solidComponentMeshes
@@ -113,7 +122,9 @@ private fun createTranslucentOverlayTexture(
 private fun createMinecraftCapeMesh(
     cape: Bitmap,
     capeCube: SkinCube,
-    transformations: List<SkinTransform>?,
+    bodyCube: SkinCube,
+    capeTransformations: List<SkinTransform>?,
+    bodyTransformations: List<SkinTransform>?,
 ): SkinMesh {
     val capeDims = BodyPart.CAPE.getDims(false)
     val capeMesh = createMinecraftUVCuboid(
@@ -122,12 +133,17 @@ private fun createMinecraftCapeMesh(
         textureWidth = cape.width.toFloat(),
         textureHeight = cape.height.toFloat()
     )
-    // 披风默认从肩部略微向后倾斜，额外 pose 会在默认姿态之后继续叠加。
-    val transform = capeCube.transformer(listOf(SkinTransform.Rotate(x = CAPE_DEFAULT_BACKWARD_TILT_DEGREES)) + transformations.orEmpty())
+    // 披风默认从肩部略微向后倾斜，额外 cape pose 在局部继续叠加，最后跟随身体变换。
+    val capeTransform = capeCube.transformer(
+        listOf(SkinTransform.Rotate(x = CAPE_DEFAULT_BACKWARD_TILT_DEGREES)) + capeTransformations.orEmpty()
+    )
+    val bodyTransform = bodyCube.transformer(bodyTransformations)
+    val capeOffsetInBody = capeCube.pos - bodyCube.pos
     return capeMesh.copy(
         texture = cape,
         vertices = capeMesh.vertices.map { vertex ->
-            SkinVertex(transform(vertex.position) + capeCube.pos, vertex.uv)
+            val posInBody = capeTransform(vertex.position) + capeOffsetInBody
+            SkinVertex(bodyTransform(posInBody) + bodyCube.pos, vertex.uv)
         }
     )
 }

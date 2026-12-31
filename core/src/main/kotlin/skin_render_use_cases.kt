@@ -537,7 +537,12 @@ object SkinRenderUseCases {
             BodyPart.RIGHT_ARM to listOf(SkinTransform.Rotate(x = 30f), SkinTransform.Translate(y = -1.6f)),
             BodyPart.LEFT_ARM to listOf(SkinTransform.Rotate(x = 30f), SkinTransform.Translate(y = -1.6f)),
             BodyPart.RIGHT_LEG to listOf(rootOffset),
-            BodyPart.LEFT_LEG to listOf(rootOffset)
+            BodyPart.LEFT_LEG to listOf(rootOffset),
+            // 披风已作为身体子部件随 body 前倾和位移，此处追加潜行后扬角度并沿背部微调挂点以避开下沉的后脑勺。
+            BodyPart.CAPE to listOf(
+                SkinTransform.Rotate(x = 8f),
+                SkinTransform.Translate(y = -1.8f)
+            )
         )
     }
 

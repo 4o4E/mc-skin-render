@@ -71,6 +71,8 @@ GIF 的时间精度为 10ms。
 
 `head`、`body`、`rightArm`、`leftArm`、`rightLeg`、`leftLeg`、`cape`
 
+`cape` 作为 `body` 的子部件，会先应用默认后倾与 `cape` 局部变换，再跟随 `body` 的变换。
+
 变换支持：
 
 ```json
