@@ -67,17 +67,17 @@ repositories {
 }
 
 dependencies {
-    implementation("top.e404.mcsk:http-client:2.5.4")
+    implementation("top.e404.mcsk:http-client:2.5.7")
 }
 ```
 
 可发布模块：
 
 ```kotlin
-implementation("top.e404.mcsk:core:2.5.4")
-implementation("top.e404.mcsk:http-client:2.5.4")
-implementation("top.e404.mcsk:renderer-tavolo:2.5.4")
-implementation("top.e404.mcsk:renderer-opengl:2.5.4")
+implementation("top.e404.mcsk:core:2.5.7")
+implementation("top.e404.mcsk:http-client:2.5.7")
+implementation("top.e404.mcsk:renderer-tavolo:2.5.7")
+implementation("top.e404.mcsk:renderer-opengl:2.5.7")
 ```
 
 `-SNAPSHOT` 版本发布到 Sonatype snapshot 仓库：
@@ -94,8 +94,8 @@ repositories {
 
 支持使用 Docker 进行部署, 镜像不包含 mysql：
 
-- Tavolo CPU 渲染：`ghcr.io/4o4e/mc-skin-render-tavolo-linux:2.5.4`，[compose 部署参考](http-server-tavolo-linux/docker-compose.yml)
-- OpenGL 渲染：`ghcr.io/4o4e/mc-skin-render-opengl-linux:2.5.4`。同一镜像支持 Xvfb/Mesa 软件渲染和 NVIDIA EGL 硬件渲染。
+- Tavolo CPU 渲染：`ghcr.io/4o4e/mc-skin-render-tavolo-linux:2.5.7`，[compose 部署参考](http-server-tavolo-linux/docker-compose.yml)
+- OpenGL 渲染：`ghcr.io/4o4e/mc-skin-render-opengl-linux:2.5.7`。同一镜像支持 Xvfb/Mesa 软件渲染和 NVIDIA EGL 硬件渲染。
 
 默认使用 Xvfb/Mesa：
 
