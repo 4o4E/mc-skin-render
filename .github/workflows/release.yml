@@ -1,7 +1,17 @@
 name: Release
+run-name: Release ${{ inputs.release_tag || github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag for GHCR and GitHub Release"
+        required: true
+        type: string
+      publish_latest:
+        description: "Also update the latest image tags and mark the GitHub Release as latest"
+        default: false
+        type: boolean
   push:
     tags:
       - "[0-9]*"
@@ -11,7 +21,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -21,8 +31,25 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
+      - name: Resolve release tag
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          PUBLISH_LATEST: ${{ github.event_name == 'push' || inputs.publish_latest }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Expected a version tag without a v prefix: $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "latest=$PUBLISH_LATEST" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+
+      - name: Checkout release tag
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', steps.version.outputs.tag) }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -155,45 +182,29 @@ jobs:
 
           ### Docker 镜像
 
-          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-tavolo-linux:${GITHUB_REF_NAME}
-          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-tavolo-linux:latest
-          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-opengl-linux:${GITHUB_REF_NAME}
-          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-opengl-linux:latest
+          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-tavolo-linux:${RELEASE_TAG}
+          - ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mc-skin-render-opengl-linux:${RELEASE_TAG}
 
           ### Maven 依赖
 
-          正式版本已发布到 Maven Central 和自建 Nexus：
+          下列坐标适用于 Maven Central 和自建 Nexus。Maven Central 发布状态见[发布流水线](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/release.yml?query=branch%3A${RELEASE_TAG})。
 
           \`\`\`kotlin
-          implementation("top.e404.mcsk:core:${GITHUB_REF_NAME}")
-          implementation("top.e404.mcsk:http-client:${GITHUB_REF_NAME}")
-          implementation("top.e404.mcsk:renderer-tavolo:${GITHUB_REF_NAME}")
-          implementation("top.e404.mcsk:renderer-opengl:${GITHUB_REF_NAME}")
+          implementation("top.e404.mcsk:core:${RELEASE_TAG}")
+          implementation("top.e404.mcsk:http-client:${RELEASE_TAG}")
+          implementation("top.e404.mcsk:renderer-tavolo:${RELEASE_TAG}")
+          implementation("top.e404.mcsk:renderer-opengl:${RELEASE_TAG}")
           \`\`\`
           EOF
 
-      - name: Publish Maven packages
+      - name: Publish Maven packages to Nexus
+        if: github.event_name == 'push'
         env:
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
           NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
           NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
         run: |
-          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
-            echo "Maven Central publish must run from a git tag without v prefix" >&2
-            exit 1
-          fi
-
-          VERSION="$(bash ./gradlew -q printVersion)"
-          if [[ "$VERSION" == v* ]]; then
-            echo "Release tag must not use v prefix: $VERSION" >&2
-            exit 1
-          fi
-
-          CENTRAL_TASK="publishAndReleaseToMavenCentral"
-
           bash ./gradlew \
             :core:publishAllPublicationsToNexusRepository \
             :http-client:publishAllPublicationsToNexusRepository \
@@ -201,18 +212,6 @@ jobs:
             :renderer-opengl:publishAllPublicationsToNexusRepository \
             --build-cache \
             --parallel
-
-          if [[ "$VERSION" == *-SNAPSHOT ]]; then
-            echo "Snapshot version only publishes to Nexus"
-          else
-            bash ./gradlew \
-              :core:${CENTRAL_TASK} \
-              :http-client:${CENTRAL_TASK} \
-              :renderer-tavolo:${CENTRAL_TASK} \
-              :renderer-opengl:${CENTRAL_TASK} \
-              --build-cache \
-              --parallel
-          fi
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -235,8 +234,8 @@ jobs:
           cache-from: type=gha,scope=tavolo-linux
           cache-to: type=gha,mode=max,scope=tavolo-linux
           tags: |
-            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-tavolo-linux:${{ github.ref_name }}
-            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-tavolo-linux:latest
+            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-tavolo-linux:${{ steps.version.outputs.tag }}
+            ${{ steps.version.outputs.latest == 'true' && format('ghcr.io/{0}/mc-skin-render-tavolo-linux:latest', env.OWNER_LC) || '' }}
 
       - name: Build and push OpenGL Linux image
         uses: docker/build-push-action@v7
@@ -246,13 +245,31 @@ jobs:
           cache-from: type=gha,scope=opengl-linux
           cache-to: type=gha,mode=max,scope=opengl-linux
           tags: |
-            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-opengl-linux:${{ github.ref_name }}
-            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-opengl-linux:latest
+            ghcr.io/${{ env.OWNER_LC }}/mc-skin-render-opengl-linux:${{ steps.version.outputs.tag }}
+            ${{ steps.version.outputs.latest == 'true' && format('ghcr.io/{0}/mc-skin-render-opengl-linux:latest', env.OWNER_LC) || '' }}
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          name: ${{ github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.tag }}
+          make_latest: ${{ steps.version.outputs.latest }}
           files: release-assets/*.jar
           body_path: release-assets/release-notes.md
           generate_release_notes: true
+
+      - name: Publish Maven packages to Maven Central
+        if: github.event_name == 'push' && !endsWith(github.ref_name, '-SNAPSHOT')
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          bash ./gradlew \
+            :core:publishAndReleaseToMavenCentral \
+            :http-client:publishAndReleaseToMavenCentral \
+            :renderer-tavolo:publishAndReleaseToMavenCentral \
+            :renderer-opengl:publishAndReleaseToMavenCentral \
+            --build-cache \
+            --parallel
