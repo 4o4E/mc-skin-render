@@ -9,6 +9,8 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.IRect
+import top.e404.mcsk.core.BodyPart
+import top.e404.mcsk.core.SkinTransform
 import top.e404.mcsk.core.SkinVec2
 import top.e404.mcsk.core.createMinecraftPlayerMeshes
 import top.e404.mcsk.core.createSkinPlatform
@@ -97,6 +99,78 @@ class RenderStructureTest {
 
         assertUvBounds(12.5f / 64f, 21.5f / 64f, 1.5f / 32f, 16.5f / 32f, frontFaceUvs)
         assertUvBounds(1.5f / 64f, 10.5f / 64f, 1.5f / 32f, 16.5f / 32f, backFaceUvs)
+    }
+
+    @Test
+    fun `cape follows body transform as a child part`() {
+        val skin = Bitmap().apply {
+            allocN32Pixels(64, 64)
+            erase(Color.TRANSPARENT)
+        }
+        val cape = Bitmap().apply {
+            allocN32Pixels(64, 32)
+            erase(Color.WHITE)
+        }
+
+        val standingCape = createMinecraftPlayerMeshes(skin, isSlim = false, cape = cape)[1]
+        val tiltedCape = createMinecraftPlayerMeshes(
+            skin = skin,
+            isSlim = false,
+            pose = mapOf(
+                BodyPart.BODY to listOf(
+                    SkinTransform.Rotate(x = 30f),
+                    SkinTransform.Translate(y = -0.8f, z = -1f)
+                )
+            ),
+            cape = cape
+        )[1]
+
+        // 身体前倾 30° 后，披风底部随之后扬且上沿随肩部前移。
+        assertTrue(tiltedCape.vertices.minOf { it.position.z } < standingCape.vertices.minOf { it.position.z } - 4f)
+        assertTrue(tiltedCape.vertices.maxOf { it.position.z } > standingCape.vertices.maxOf { it.position.z } + 1.5f)
+    }
+
+    @Test
+    fun `cape local pose composes before body transform`() {
+        val skin = Bitmap().apply {
+            allocN32Pixels(64, 64)
+            erase(Color.TRANSPARENT)
+        }
+        val cape = Bitmap().apply {
+            allocN32Pixels(64, 32)
+            erase(Color.WHITE)
+        }
+
+        val bodyOnlyCape = createMinecraftPlayerMeshes(
+            skin = skin,
+            isSlim = false,
+            pose = mapOf(
+                BodyPart.BODY to listOf(
+                    SkinTransform.Rotate(x = 30f),
+                    SkinTransform.Translate(y = -0.8f, z = -1f)
+                )
+            ),
+            cape = cape
+        )[1]
+        val sneakAdjustedCape = createMinecraftPlayerMeshes(
+            skin = skin,
+            isSlim = false,
+            pose = mapOf(
+                BodyPart.BODY to listOf(
+                    SkinTransform.Rotate(x = 30f),
+                    SkinTransform.Translate(y = -0.8f, z = -1f)
+                ),
+                BodyPart.CAPE to listOf(
+                    SkinTransform.Rotate(x = 8f),
+                    SkinTransform.Translate(y = -1.8f)
+                )
+            ),
+            cape = cape
+        )[1]
+
+        // 局部下移和额外后扬叠加后，披风顶部高度低于仅跟随 body 的位置，底部更向后扬起。
+        assertTrue(sneakAdjustedCape.vertices.maxOf { it.position.y } < bodyOnlyCape.vertices.maxOf { it.position.y } - 1f)
+        assertTrue(sneakAdjustedCape.vertices.minOf { it.position.z } < bodyOnlyCape.vertices.minOf { it.position.z } - 2f)
     }
 
     private fun assertUvBounds(

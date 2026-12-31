@@ -191,6 +191,10 @@ class SkinRenderUseCasesTest {
         assertEquals(listOf(SkinTransform.Translate(z = -3f)), sneakPose.getValue(BodyPart.RIGHT_LEG))
         assertEquals(listOf(SkinTransform.Translate(z = -3f)), sneakPose.getValue(BodyPart.LEFT_LEG))
         assertEquals(
+            listOf(SkinTransform.Rotate(x = 8f), SkinTransform.Translate(y = -1.8f)),
+            sneakPose.getValue(BodyPart.CAPE)
+        )
+        assertEquals(
             listOf(SkinRenderUseCases.SNEAK_FRAME_DURATION_MS, SkinRenderUseCases.SNEAK_FRAME_DURATION_MS),
             gifFrameDurationsMs(gif)
         )
